@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HackSprint 2.0 - Countdown Timer</title>
+    <style>
+        :root {
+            --primary-red: #d30000;
+            --bright-red: #ff0000;
+            --dark-bg: #0a0a0a;
+        }
+
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; font-family: 'Segoe UI', sans-serif;
+            background-color: var(--dark-bg);
+        }
+
+        .background {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-image: url('banner.jpg');
+            background-size: cover; background-position: center;
+            z-index: 1; transition: filter 1s ease;
+        }
+
+        .background.dimmed { filter: brightness(0.3) blur(4px); }
+
+        .header {
+            position: absolute; top: 0; left: 0; width: 100%;
+            padding: 20px 40px; box-sizing: border-box;
+            display: flex; justify-content: space-between; align-items: center;
+            z-index: 20; pointer-events: none;
+        }
+
+        .header img {
+            height: 100px; border-radius: 10px;
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.2);
+            background: #fff; padding: 5px; pointer-events: auto;
+        }
+
+        #launch-btn {
+            position: absolute; bottom: 10%; left: 50%;
+            transform: translateX(-50%); padding: 15px 50px;
+            font-size: 2rem; font-weight: 900; color: #fff;
+            background: linear-gradient(90deg, var(--primary-red) 0%, var(--bright-red) 100%);
+            border: 2px solid #fff; border-radius: 10px; cursor: pointer;
+            box-shadow: 0 0 30px rgba(255, 0, 0, 0.6);
+            text-transform: uppercase; letter-spacing: 4px; z-index: 20;
+            transition: transform 0.2s, opacity 0.5s;
+        }
+
+        #launch-btn:hover { transform: translateX(-50%) scale(1.05); }
+        #launch-btn.hidden { opacity: 0; pointer-events: none; }
+
+        #pre-countdown {
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%); font-size: 15rem; font-weight: bold;
+            color: var(--bright-red); text-shadow: 0 0 30px #fff;
+            z-index: 15; opacity: 0; pointer-events: none;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+
+        #pre-countdown.pop { opacity: 1; transform: translate(-50%, -50%) scale(1.2); }
+
+        .curtain-wrapper {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 10; display: flex; pointer-events: none; opacity: 0;
+        }
+        .curtain-wrapper.ready { opacity: 1; }
+
+        .curtain {
+            width: 50%; height: 100%; background: rgba(5, 5, 5, 0.98);
+            transition: transform 2s cubic-bezier(0.77, 0, 0.175, 1);
+        }
+
+        .curtain.left {
+            border-right: 3px solid var(--bright-red);
+            box-shadow: inset -20px 0 50px rgba(255, 0, 0, 0.2);
+        }
+        .curtain.right {
+            border-left: 3px solid var(--bright-red);
+            box-shadow: inset 20px 0 50px rgba(255, 0, 0, 0.2);
+        }
+
+        .curtain-wrapper.open .curtain.left { transform: translateX(-100%); }
+        .curtain-wrapper.open .curtain.right { transform: translateX(100%); }
+
+        .timer-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 5; display: flex; flex-direction: column;
+            justify-content: center; align-items: center; opacity: 0;
+            transition: opacity 1s ease 1s;
+        }
+        .timer-layer.active { opacity: 1; }
+
+        .timer-label {
+            color: var(--bright-red); font-size: 2rem;
+            letter-spacing: 15px; text-transform: uppercase;
+            margin-bottom: 20px; text-shadow: 0 0 15px rgba(255, 0, 0, 0.8);
+        }
+
+        #timer {
+            font-size: 12rem; font-weight: bold; color: #ffffff;
+            text-shadow: 0 0 20px var(--bright-red), 0 0 40px var(--primary-red), 0 0 60px #fff;
+            font-family: 'Courier New', Courier, monospace; letter-spacing: 5px;
+        }
+
+        @media (max-width: 900px) {
+            #timer { font-size: 6rem; }
+            .header img { height: 60px; }
+            #pre-countdown { font-size: 8rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="background" id="bg-layer"></div>
+
+    <div class="header">
+        <!-- Clicking this logo 5 times resets the timer -->
+        <img src="images.jpeg" alt="AITAM Logo" id="secret-reset">
+        <img src="WhatsApp Image 2026-08-27 at 23.03.53.jpg" alt="Silver Jubilee Logo">
+    </div>
+
+    <div id="pre-countdown">10</div>
+
+    <div class="timer-layer" id="timer-ui">
+        <div class="timer-label">Time Remaining</div>
+        <div id="timer">24:00:00</div>
+    </div>
+
+    <div class="curtain-wrapper" id="curtains">
+        <div class="curtain left"></div>
+        <div class="curtain right"></div>
+    </div>
+
+    <button id="launch-btn">Launch</button>
+
+    <script>
+        const launchBtn = document.getElementById('launch-btn');
+        const preCountdownDisplay = document.getElementById('pre-countdown');
+        const curtains = document.getElementById('curtains');
+        const timerUI = document.getElementById('timer-ui');
+        const timerDisplay = document.getElementById('timer');
+        const bgLayer = document.getElementById('bg-layer');
+        const secretResetBtn = document.getElementById('secret-reset');
+        
+        let timerInterval;
+        let hackathonEndTime = localStorage.getItem('hackathonEndTime');
+        const ADMIN_PASSWORD = "hacksprint26"; // Change your secret password here
+
+        // Secret Reset Logic: Click the AITAM logo 5 times to completely reset
+        let resetClicks = 0;
+        secretResetBtn.addEventListener('click', () => {
+            resetClicks++;
+            if (resetClicks >= 5) {
+                if(confirm("Admin Reset: Are you sure you want to stop and reset the timer?")) {
+                    localStorage.removeItem('hackathonEndTime');
+                    location.reload(); 
+                }
+            }
+            setTimeout(() => { resetClicks = 0; }, 3000); 
+        });
+
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function playBeep(frequency, duration, type = 'sine') {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            oscillator.type = type;
+            oscillator.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+            gainNode.gain.setValueAtTime(1, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + duration);
+        }
+
+        // Check if the timer was already running
+        if (hackathonEndTime) {
+            launchBtn.classList.add('hidden');
+            bgLayer.classList.add('dimmed');
+            curtains.classList.add('ready', 'open');
+            timerUI.classList.add('active');
+            startSyncTimer();
+        } else {
+            launchBtn.addEventListener('click', () => {
+                // Prompt for admin password
+                const enteredPassword = prompt("Admin Authorization Required. Enter Password:");
+                
+                if (enteredPassword === ADMIN_PASSWORD) {
+                    startLaunchSequence();
+                } else if (enteredPassword !== null) {
+                    alert("Incorrect Password. Launch denied.");
+                }
+            });
+        }
+
+        function startLaunchSequence() {
+            launchBtn.classList.add('hidden');
+            bgLayer.classList.add('dimmed');
+            let count = 10;
+            
+            const countdownInterval = setInterval(() => {
+                if (count > 0) {
+                    preCountdownDisplay.textContent = count;
+                    preCountdownDisplay.classList.remove('pop');
+                    void preCountdownDisplay.offsetWidth; 
+                    preCountdownDisplay.classList.add('pop');
+                    playBeep(440, 0.3);
+                    count--;
+                } else {
+                    clearInterval(countdownInterval);
+                    playBeep(880, 0.8, 'square');
+                    preCountdownDisplay.classList.remove('pop');
+                    preCountdownDisplay.style.opacity = '0'; 
+
+                    // Set end time and save to browser memory
+                    hackathonEndTime = new Date().getTime() + 86400000;
+                    localStorage.setItem('hackathonEndTime', hackathonEndTime);
+
+                    triggerCurtainsAndTimer();
+                }
+            }, 1000);
+        }
+
+        function triggerCurtainsAndTimer() {
+            curtains.classList.add('ready');
+            setTimeout(() => {
+                curtains.classList.add('open');
+                timerUI.classList.add('active');
+                startSyncTimer(); 
+            }, 100);
+        }
+
+        function startSyncTimer() {
+            function updateDisplay() {
+                const now = new Date().getTime();
+                const distance = hackathonEndTime - now;
+
+                if (distance <= 0) {
+                    clearInterval(timerInterval);
+                    timerDisplay.textContent = "00:00:00";
+                    localStorage.removeItem('hackathonEndTime');
+                    playBeep(300, 2, 'sawtooth');
+                    return;
+                }
+
+                let h = Math.floor((distance % (1000 * 60 * 60 * 24 * 365)) / (1000 * 60 * 60));
+                let m = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
+                let s = Math.floor((distance % (1000 * 60)) / 1000);
+                
+                h = String(h).padStart(2, '0');
+                m = String(m).padStart(2, '0');
+                s = String(s).padStart(2, '0');
+                
+                timerDisplay.textContent = `${h}:${m}:${s}`;
+            }
+            
+            updateDisplay(); 
+            timerInterval = setInterval(updateDisplay, 1000);
+        }
+    </script>
+</body>
+</html>
